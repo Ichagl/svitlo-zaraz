@@ -1,0 +1,36 @@
+name: Збір графіків ДТЕК
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scraper/**", ".github/workflows/scrape.yml"]
+
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: scraper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/puppeteer
+            ~/.npm
+          key: puppeteer-${{ hashFiles('scraper/package.json') }}
+      - run: npm install --no-audit --no-fund
+      - run: node scrape.mjs
+        env:
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
