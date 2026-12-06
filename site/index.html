@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Світло зараз</title>
+<meta name="description" content="Графік відключень світла за вашою адресою на Київщині: коли вимкнуть і коли дадуть, таймер до наступного вимкнення, відмітки сусідів. Дані ДТЕК Київські регіональні електромережі.">
+<meta name="theme-color" content="#ffcc00">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday utility, calm and exact, used in a hurry on a phone
+   IDEA a household power indicator: a lamp that is lit or dark, and a 24-hour dial like a timer switch
+   PICTURE large 24h ring dial: lit hours in electric yellow, outages dark, possible outages hatched, a hand at now
+   COLOUR ground white / night ink, electric yellow #ffcc00 dominant, ink support, coral for "немає"
+   TYPE Manrope 800 for figures and titles, Manrope for text
+   LAYOUT laptop: dial left, status + intervals right; phone: title, dial, controls, list */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101217);--ink:light-dark(#14161c,#f2f3f5);--mute:light-dark(#5b606b,#a3a8b3);--line:light-dark(#e3e5ea,#262a33);--card:light-dark(#f6f7f9,#171a21);--sun:#ffcc00;--sun2:light-dark(#b38600,#ffd84d);--off:light-dark(#2a2e38,#3a3f4b);--red:#ff5a4e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;margin:0}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+select,button,input{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--sun);color:#14161c}
+.top h1{font-size:clamp(28px,4.6vw,46px);max-width:22ch}
+.top p{margin:6px 0 0;max-width:60ch}
+.pick{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) minmax(0,.6fr) minmax(0,.8fr);gap:10px;margin-top:18px}
+.pick label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.pick input,.pick select{min-height:46px;padding:8px 12px;border-radius:10px;border:2px solid #14161c;background:#fff;color:#14161c;width:100%}
+.pick input:disabled{opacity:.55}
+.found{font-size:15px;font-weight:600;margin-top:12px;min-height:1.4em}
+.gchips,.places{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{min-height:40px;padding:6px 14px;border-radius:999px;border:2px solid #14161c;background:transparent;color:#14161c;font-weight:600;font-size:15px;display:inline-flex;align-items:center;gap:8px}
+.chip[aria-pressed=true]{background:#14161c;color:var(--sun)}
+.chip .x{font-weight:800;opacity:.7;padding-left:4px}
+.save{border-style:dashed}
+@media(max-width:760px){.pick{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <h1 id="ttl">Графік відключень світла за адресою</h1>
+    <p>Київська область, дані ДТЕК Київські регіональні електромережі. Вкажіть населений пункт, вулицю й будинок, сайт сам знайде вашу чергу й запам'ятає адресу.</p>
+    <form class="pick" id="pick" autocomplete="off" onsubmit="return false">
+      <label for="city">Населений пункт<input id="city" list="cityL" placeholder="м. Біла Церква"></label>
+      <label for="street">Вулиця<input id="street" list="streetL" placeholder="вул. Шевченка" disabled></label>
+      <label for="house">Будинок<input id="house" list="houseL" placeholder="12" disabled></label>
+      <label for="que">Черга<select id="que"><option value="">—</option></select></label>
+      <datalist id="cityL"></datalist><datalist id="streetL"></datalist><datalist id="houseL"></datalist>
+    </form>
+    <div class="found" id="found" aria-live="polite"></div>
+    <div class="gchips" id="gchips"></div>
+    <div class="places" id="places"></div>
+  </div>
+</header>
+
+<style>
+.main .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+.fig{position:relative;aspect-ratio:1/1;max-width:560px;width:100%;margin:0 auto}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{font-family:Manrope,system-ui,sans-serif}
+.days{display:flex;gap:8px;margin-bottom:14px;justify-content:center}
+.tab{min-height:44px;padding:8px 18px;border-radius:999px;border:2px solid var(--line);background:var(--card);font-weight:700}
+.tab[aria-selected=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.tab:disabled{opacity:.45;cursor:default}
+.state{font-size:clamp(34px,5vw,52px)}
+.state.on{color:var(--sun2)}
+.state.off{color:var(--red)}
+.count{font-size:clamp(44px,7vw,72px);font-weight:800;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;margin:10px 0 4px;white-space:nowrap}
+.sub{color:var(--mute);margin:0}
+.alert{margin-top:14px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--red) 14%,transparent);border:1px solid color-mix(in srgb,var(--red) 40%,transparent)}
+.ivl{list-style:none;padding:0;margin:22px 0 0;border-top:2px solid var(--ink)}
+.ivl li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.ivl .t{font-weight:800;font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ivl .d{color:var(--mute);white-space:nowrap}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--off)}
+.dot.on{background:var(--sun)}
+.dot.maybe{background:repeating-linear-gradient(45deg,var(--sun) 0 3px,var(--off) 3px 6px)}
+.ivl li.now{background:color-mix(in srgb,var(--sun) 14%,transparent)}
+.total{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:14px;color:var(--mute)}
+.total b{color:var(--ink)}
+.empty{padding:24px;border:2px dashed var(--line);border-radius:16px;color:var(--mute)}
+@media(max-width:760px){.main .wrap{grid-template-columns:minmax(0,1fr)}.fig{max-width:420px}}
+</style>
+<main class="band main">
+  <div class="wrap">
+    <section aria-label="Циферблат доби">
+      <div class="days" role="tablist">
+        <button class="tab" role="tab" id="d0" aria-selected="true">Сьогодні</button>
+        <button class="tab" role="tab" id="d1" aria-selected="false">Завтра</button>
+      </div>
+      <div class="fig"><svg id="dial" role="img" aria-label="Графік доби по півгодинах"></svg></div>
+    </section>
+    <section aria-live="polite" id="side">
+      <h2 class="state" id="state">Завантаження…</h2>
+      <div class="count" id="count"></div>
+      <p class="sub" id="next"></p>
+      <div id="alert"></div>
+      <ul class="ivl" id="ivl"></ul>
+      <div class="total" id="total"></div>
+    </section>
+  </div>
+</main>
+
+<style>
+.crowd{background:var(--card);border-block:1px solid var(--line)}
+.crowd .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.crowd h2{font-size:clamp(26px,3.4vw,36px)}
+.crowd p{color:var(--mute);margin:8px 0 0;max-width:52ch}
+.vote{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.vb{min-height:52px;padding:10px 20px;border-radius:14px;border:2px solid var(--ink);background:var(--bg);font-weight:800;font-size:17px}
+.vb.yes{background:var(--sun);border-color:var(--sun);color:#14161c}
+.vb[disabled]{opacity:.55;cursor:default}
+.mine{margin-top:12px;font-weight:600;min-height:1.5em}
+.meter{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.2em;gap:10px;align-items:center}
+.bar{height:22px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--sun);transition:width .6s}
+.bar.no i{background:var(--red)}
+.row b{text-align:right;font-variant-numeric:tabular-nums}
+.when{color:var(--mute);font-size:14px}
+@media(max-width:760px){.crowd .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band crowd" aria-labelledby="ch">
+  <div class="wrap">
+    <div>
+      <h2 id="ch">А що насправді у вас?</h2>
+      <p>Графік не завжди збігається з реальністю: бувають аварійні вимкнення. Позначте, чи є світло зараз, і побачите, що відмічають інші люди з вашої черги за останні 30 хвилин.</p>
+      <div class="vote">
+        <button class="vb yes" id="vy">У мене є світло</button>
+        <button class="vb" id="vn">Світла немає</button>
+      </div>
+      <div class="mine" id="mine"></div>
+    </div>
+    <div class="meter" id="meter" aria-live="polite"></div>
+  </div>
+</section>
+
+<style>
+.foot .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:20px 40px}
+.foot h3{font-size:19px;margin-bottom:6px}
+.foot p{margin:0;color:var(--mute)}
+.foot a{color:inherit}
+</style>
+<footer class="band foot">
+  <div class="wrap">
+    <div>
+      <h3>Звідки дані</h3>
+      <p id="src">Графіки беремо з сайту ДТЕК Київські регіональні електромережі кожні 10 хвилин. Під час аварійних вимкнень графік не діє: стежте за <a href="https://www.dtek-krem.com.ua/ua/shutdowns">офіційним сайтом</a>.</p>
+    </div>
+    <div>
+      <h3>На головний екран</h3>
+      <p>iPhone: «Поділитися» → «На початковий екран». Android: меню браузера → «Додати на головний екран». Сайт відкриватиметься як застосунок.</p>
+    </div>
+    <div>
+      <h3>Інші області</h3>
+      <p>Поки працює Київська область. Київ, Одещина та Дніпропетровщина будуть наступними.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+{
+const SB="https://jrureicdkzyhpdebjvhp.supabase.co",KEY="sb_publishable_ZvDQRMTeX1jpebqrhQYn6w_OEeoAAGA",REGION="kyiv-region";
+const H={apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json"};
+const api={
+  get:async p=>{const r=await fetch(SB+"/rest/v1/"+p,{headers:H});if(!r.ok)throw new Error(r.status);return r.json()},
+  rpc:async(f,a)=>{const r=await fetch(SB+"/rest/v1/rpc/"+f,{method:"POST",headers:H,body:JSON.stringify(a)});if(!r.ok)throw new Error(r.status);const t=await r.text();return t?JSON.parse(t):null}
+};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let st=store.get("svitlo-live",{city:"",street:"",house:"",gid:"",groups:[],places:[],act:-1,vote:null});
+let sched={},meta=null,day=0,houses=[],pollT=null;
+
+/* time in Kyiv */
+function kyivNow(){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Kyiv",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date());const g=t=>p.find(x=>x.type===t).value;return{date:`${g("year")}-${g("month")}-${g("day")}`,h:+g("hour")+ +g("minute")/60+ +g("second")/3600}}
+function addDays(d,n){const x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
+const HALF={yes:[0,0],no:[1,1],maybe:[2,2],first:[1,0],second:[0,1],mfirst:[2,0],msecond:[0,2]};
+/* 48 half-hour states for a day: 0 on, 1 off, 2 maybe; null if no data */
+function halves(gid,date){const r=sched[gid]?.[date];if(!r)return null;const out=[];r.hours.forEach(s=>out.push(...(HALF[s]||[0,0])));return out}
+function intervals(hv){const r=[];hv.forEach((s,i)=>{const l=r[r.length-1];if(l&&l.s===s)l.e=(i+1)/2;else r.push({s,b:i/2,e:(i+1)/2})});return r}
+const hh=h=>String(Math.floor(h)).padStart(2,"0")+":"+String(Math.round((h%1)*60)).padStart(2,"0");
+const dur=h=>{const m=Math.round(h*60);return Math.floor(m/60)+" год"+(m%60?" "+(m%60)+" хв":"")};
+const LBL=["є світло","вимкнення","можливе вимкнення"];
+
+async function loadSched(){
+  const today=kyivNow().date;
+  const rows=await api.get(`schedule_days?region=eq.${REGION}&day=gte.${today}&select=group_id,group_name,day,hours,source_update,updated_at&order=group_id`);
+  sched={};rows.forEach(r=>{(sched[r.group_id]??={name:r.group_name})[r.day]=r});
+  meta=rows.reduce((a,r)=>!a||r.updated_at>a.updated_at?r:a,null);
+  const ids=Object.keys(sched).sort((a,b)=>sched[a].name.localeCompare(sched[b].name,"uk",{numeric:true}));
+  $("que").innerHTML=`<option value="">—</option>`+ids.map(g=>`<option value="${esc(g)}">${esc(sched[g].name)}</option>`).join("");
+  $("que").value=st.gid||"";
+}
+
+/* autocomplete */
+let tc=null;
+$("city").addEventListener("input",()=>{clearTimeout(tc);tc=setTimeout(async()=>{const q=$("city").value.trim();if(q.length<2)return;try{const r=await api.rpc("search_cities",{p_region:REGION,p_q:q.replace(/^(м|с|смт)\.?\s*/i,"")});$("cityL").innerHTML=r.map(x=>`<option value="${esc(x.city)}"></option>`).join("");if(r.some(x=>x.city===$("city").value))pickCity()}catch(e){}},250)});
+$("city").addEventListener("change",pickCity);
+function pickCity(){const v=$("city").value.trim();if(v===st.city)return;st.city=v;st.street="";st.house="";$("street").value="";$("house").value="";$("street").disabled=!v;$("house").disabled=true;loadStreets("");save();renderFound()}
+let ts=null;
+$("street").addEventListener("input",()=>{clearTimeout(ts);ts=setTimeout(()=>loadStreets($("street").value.trim()),200)});
+async function loadStreets(q){if(!st.city)return;try{const r=await api.rpc("search_streets",{p_region:REGION,p_city:st.city,p_q:q.replace(/^(вул|просп|пров|бульв)\.?\s*/i,"")});$("streetL").innerHTML=r.map(x=>`<option value="${esc(x.street)}"></option>`).join("");if(!r.length&&!q)$("found").textContent="Не знайшли такого населеного пункту в базі ДТЕК. Оберіть варіант зі списку підказок.";if(r.some(x=>x.street===$("street").value))pickStreet()}catch(e){}}
+$("street").addEventListener("change",pickStreet);
+async function pickStreet(){const v=$("street").value.trim();if(!v||v===st.street&&houses.length)return;st.street=v;st.house="";$("house").value="";save();await requestStreet()}
+async function requestStreet(){
+  clearTimeout(pollT);
+  if(!st.city||!st.street)return;
+  let res;try{res=await api.rpc("request_street",{p_region:REGION,p_city:st.city,p_street:st.street})}catch(e){$("found").textContent="Не вдалося зв'язатися з сервером. Спробуйте ще раз.";return}
+  if(res==="unknown"){$("found").textContent="Такої вулиці немає в базі ДТЕК для цього населеного пункту. Оберіть варіант зі списку.";return}
+  if(res==="queued"){$("found").textContent="Шукаємо черги для будинків цієї вулиці на сайті ДТЕК. Зазвичай це до 10–15 хвилин; сторінка оновиться сама. Поки можна обрати чергу вручну.";$("house").disabled=true;pollT=setTimeout(requestStreet,30000);return}
+  houses=await api.get(`houses?region=eq.${REGION}&city=eq.${encodeURIComponent(st.city)}&street=eq.${encodeURIComponent(st.street)}&select=house,groups,outage,fetched_at`);
+  houses.sort((a,b)=>a.house.localeCompare(b.house,"uk",{numeric:true}));
+  $("houseL").innerHTML=houses.map(h=>`<option value="${esc(h.house)}"></option>`).join("");
+  $("house").disabled=false;
+  if(houses.length===1&&houses[0].house==="-"){$("house").value="-";pickHouse()}
+  else if(st.house){$("house").value=st.house;pickHouse()}
+  else{$("found").textContent=`Вулицю знайдено (${houses.length} будинків). Тепер вкажіть номер будинку.`;$("house").focus()}
+}
+const normH=s=>String(s).toLowerCase().replace(/\s+/g,"");
+$("house").addEventListener("change",pickHouse);
+$("house").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();pickHouse()}});
+function pickHouse(){
+  const v=$("house").value.trim();const h=houses.find(x=>normH(x.house)===normH(v));
+  if(!h){$("found").textContent="Такого номера немає в списку ДТЕК для цієї вулиці. Оберіть із підказок.";return}
+  st.house=h.house;st.groups=h.groups;st.outage=h.outage;st.outageAt=h.fetched_at;
+  if(!st.groups.includes(st.gid))st.gid=st.groups[0]||"";
+  addPlace();save();render();
+}
+$("que").addEventListener("change",e=>{st.gid=e.target.value;st.groups=st.house&&st.groups.includes(st.gid)?st.groups:[];if(!st.groups.length){st.house="";st.outage=null}st.act=-1;save();render()});
+
+function addPlace(){
+  const key=[st.city,st.street,st.house].join("|");
+  let i=st.places.findIndex(p=>p.key===key);
+  if(i<0){st.places.push({key,n:st.places.length?"Адреса "+(st.places.length+1):"Дім",city:st.city,street:st.street,house:st.house,gid:st.gid});i=st.places.length-1}
+  else st.places[i].gid=st.gid;
+  st.act=i;
+}
+function renderPlaces(){
+  $("places").innerHTML=st.places.map((p,i)=>`<button class="chip" data-i="${i}" aria-pressed="${i===st.act}"><span>${esc(p.n)} · ${esc(p.street.replace(/^(вул|просп|пров|бульв)\.\s*/,""))} ${esc(p.house==="-"?"":p.house)}</span><span class="x" data-del="${i}" aria-label="Видалити адресу">×</span></button>`).join("");
+  $("gchips").innerHTML=st.groups.length>1?`<span style="align-self:center;font-weight:600">Будинок у кількох чергах:</span>`+st.groups.map(g=>`<button class="chip" data-g="${esc(g)}" aria-pressed="${g===st.gid}">${esc(sched[g]?.name||g)}</button>`).join(""):"";
+}
+$("places").addEventListener("click",async e=>{
+  const d=e.target.closest("[data-del]");
+  if(d){st.places.splice(+d.dataset.del,1);st.act=-1;save();renderPlaces();return}
+  const b=e.target.closest("[data-i]");if(!b)return;
+  const p=st.places[+b.dataset.i];Object.assign(st,{city:p.city,street:p.street,house:p.house,gid:p.gid,act:+b.dataset.i});
+  $("city").value=p.city;$("street").value=p.street;$("street").disabled=false;save();houses=[];await requestStreet();
+});
+$("gchips").addEventListener("click",e=>{const b=e.target.closest("[data-g]");if(!b)return;st.gid=b.dataset.g;if(st.act>=0)st.places[st.act].gid=st.gid;save();render()});
+
+function renderFound(){
+  const g=sched[st.gid];
+  $("found").textContent=st.house&&g?`${st.city}, ${st.street}${st.house==="-"?"":", "+st.house} → ${g.name}`:st.city&&!st.street?"Оберіть вулицю зі списку.":"";
+  $("ttl").textContent=st.house?`Світло: ${st.city.replace(/^(м|с|смт)\.\s*/,"")}, ${st.street.replace(/^(вул|просп|пров|бульв)\.\s*/,"")}${st.house==="-"?"":" "+st.house}`:g?`Графік відключень: ${g.name}`:"Графік відключень світла за адресою";
+}
+function draw(){
+  const s=$("dial"),W=s.clientWidth,Hh=s.clientHeight;if(!W)return;
+  const cx=W/2,cy=Hh/2,R=Math.min(W,Hh)/2-34,r0=R*0.72;
+  const date=addDays(kyivNow().date,day),hv=st.gid?halves(st.gid,date):null;
+  const ang=h=>(h/24)*Math.PI*2-Math.PI/2,pt=(h,rad)=>[cx+Math.cos(ang(h))*rad,cy+Math.sin(ang(h))*rad];
+  const arc=(a,b)=>{const[x1,y1]=pt(a,R),[x2,y2]=pt(b,R),[x3,y3]=pt(b,r0),[x4,y4]=pt(a,r0),lg=(b-a)>12?1:0;return `M${x1},${y1}A${R},${R} 0 ${lg} 1 ${x2},${y2}L${x3},${y3}A${r0},${r0} 0 ${lg} 0 ${x4},${y4}Z`};
+  let o=`<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="var(--sun)"/><rect width="4" height="8" fill="var(--off)"/></pattern></defs>`;
+  if(hv)intervals(hv).forEach(v=>{o+=`<path d="${arc(v.b,Math.min(v.e,23.999))}" fill="${["var(--sun)","var(--off)","url(#hatch)"][v.s]}"/>`});
+  else o+=`<path d="${arc(0,23.999)}" fill="var(--line)"/>`;
+  for(let h=0;h<24;h++){const[a,b]=pt(h,R+2),[c,d]=pt(h,R+(h%6?8:14));o+=`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="var(--mute)" stroke-width="${h%6?1:2}"/>`}
+  const step=W<380?6:3;
+  for(let h=0;h<24;h+=step){const[x,y]=pt(h,R+24);o+=`<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="700" fill="var(--mute)">${String(h).padStart(2,"0")}</text>`}
+  const n=kyivNow().h,fs=Math.max(15,R*0.13);
+  if(day===0&&hv){const[x,y]=pt(n,R+6),[x0,y0]=pt(n,r0-10);o+=`<line x1="${x0}" y1="${y0}" x2="${x}" y2="${y}" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="7" fill="var(--ink)"/>`;
+    const cur=hv[Math.min(47,Math.floor(n*2))];
+    o+=`<circle cx="${cx}" cy="${cy-fs*0.9}" r="${fs*0.9}" fill="${cur===0?"var(--sun)":cur===2?"url(#hatch)":"var(--off)"}"/>`;
+    o+=`<text x="${cx}" y="${cy+fs*0.9}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="var(--ink)">${["Світло є","Немає світла","Можливо вимкнуть"][cur]}</text>`;
+    o+=`<text x="${cx}" y="${cy+fs*2.1}" text-anchor="middle" font-size="14" fill="var(--mute)">за графіком, зараз ${hh(n)}</text>`;
+  }else if(hv){const off=hv.filter(x=>x===1).length/2;o+=`<text x="${cx}" y="${cy}" text-anchor="middle" font-size="${fs*1.3}" font-weight="800" fill="var(--ink)">${dur(off)}</text><text x="${cx}" y="${cy+fs*1.2}" text-anchor="middle" font-size="14" fill="var(--mute)">без світла завтра</text>`}
+  else o+=`<text x="${cx}" y="${cy}" text-anchor="middle" font-size="16" fill="var(--mute)">${st.gid?"графік ще не опубліковано":"оберіть адресу або чергу"}</text>`;
+  s.innerHTML=o;
+}
+function renderSide(){
+  const date=addDays(kyivNow().date,day),hv=st.gid?halves(st.gid,date):null,n=kyivNow().h;
+  $("d1").disabled=!(st.gid&&halves(st.gid,addDays(kyivNow().date,1)));
+  if(!hv){$("ivl").innerHTML="";$("total").innerHTML="";$("alert").innerHTML="";$("count").textContent="";
+    $("state").textContent=!Object.keys(sched).length?"Дані ще збираються":st.gid?"Графіка немає":"Оберіть адресу";$("state").className="state";
+    $("next").textContent=!Object.keys(sched).length?"Збирач оновлює графіки кожні 10 хвилин. Спробуйте трохи згодом.":st.gid?"ДТЕК ще не опублікував графік на цей день.":"Вкажіть адресу вгорі або оберіть чергу вручну.";return}
+  const iv=intervals(hv);
+  $("ivl").innerHTML=iv.map(v=>`<li class="${day===0&&n>=v.b&&n<v.e?"now":""}"><span class="dot ${["on","","maybe"][v.s]}"></span><span class="t">${hh(v.b)}–${hh(v.e)}</span><span class="d">${LBL[v.s]} · ${dur(v.e-v.b)}</span></li>`).join("");
+  const off=hv.filter(x=>x===1).length/2,mb=hv.filter(x=>x===2).length/2;
+  $("total").innerHTML=`<span>Без світла: <b>${dur(off)}</b></span>${mb?`<span>Можливо: <b>${dur(mb)}</b></span>`:""}<span>Оновлено ДТЕК: <b>${esc(meta?.source_update||"—")}</b></span>`;
+  const o=st.outage,fresh=st.outageAt&&Date.now()-Date.parse(st.outageAt)<6*3600e3;
+  $("alert").innerHTML=o&&fresh?`<div class="alert"><b>${o.planned?"Планові роботи":"Відключення"} за адресою</b><br>${esc(o.reason)}${o.end?`<br>Орієнтовно до ${esc(o.end)}`:""}<br><small>За даними ДТЕК на ${new Date(st.outageAt).toLocaleTimeString("uk-UA",{hour:"2-digit",minute:"2-digit"})}</small></div>`:"";
+  tick();
+}
+function tick(){
+  if(day!==0||!st.gid){if(day===1){$("state").textContent="Завтра";$("state").className="state";$("count").textContent="";$("next").textContent="Таймер працює на вкладці «Сьогодні»."}return}
+  const t=kyivNow(),a=halves(st.gid,t.date);if(!a)return;
+  const b=halves(st.gid,addDays(t.date,1));const all=b?a.concat(b):a;
+  const i=Math.min(47,Math.floor(t.h*2)),cur=all[i];let j=i;while(j<all.length&&all[j]===cur)j++;
+  $("state").textContent=["Світло є","Світла немає","Можливе вимкнення"][cur];$("state").className="state "+(cur===0?"on":"off");
+  if(j>=all.length){$("count").textContent="—";$("next").textContent=cur===0?"вимкнень за графіком більше немає":"кінець опублікованого графіка";return}
+  const left=Math.max(0,Math.round((j/2-t.h)*3600)),h=Math.floor(left/3600),m=Math.floor(left%3600/60),s=left%60;
+  $("count").textContent=`${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+  $("next").textContent=(cur===0?"до вимкнення":"до ввімкнення")+" за графіком, о "+hh((j/2)%24)+(j>=48?" завтра":"");
+}
+async function renderCrowd(){
+  if(!st.gid||!sched[st.gid]){$("meter").innerHTML=`<div class="when">Оберіть адресу або чергу, щоб бачити відмітки.</div>`;$("vy").disabled=$("vn").disabled=true;return}
+  $("vy").disabled=$("vn").disabled=false;
+  let r={yes:0,no:0};try{r=(await api.rpc("power_reports",{p_region:REGION,p_group:st.gid}))[0]||r}catch(e){}
+  const y=+r.yes,nn=+r.no,t=Math.max(1,y+nn);
+  $("meter").innerHTML=`<div class="row"><span>Є світло</span><div class="bar"><i style="width:${y/t*100}%"></i></div><b>${y}</b></div><div class="row"><span>Немає</span><div class="bar no"><i style="width:${nn/t*100}%"></i></div><b>${nn}</b></div><div class="when">Відмітки за останні 30 хв, ${esc(sched[st.gid].name)}${y+nn?"":" · поки ніхто не відмітив"}</div>`;
+  const mine=st.vote&&st.vote.g===st.gid&&Date.now()-st.vote.t<30*60e3;
+  $("mine").textContent=mine?(st.vote.v?"Ви відмітили: світло є. Дякуємо!":"Ви відмітили: світла немає. Дякуємо!"):"";
+  if(mine)$("vy").disabled=$("vn").disabled=true;
+}
+async function vote(v){try{await api.rpc("report_power",{p_region:REGION,p_group:st.gid,p_has_power:v});st.vote={g:st.gid,v,t:Date.now()};save();renderCrowd()}catch(e){$("mine").textContent="Не вдалося надіслати відмітку."}}
+$("vy").addEventListener("click",()=>vote(true));$("vn").addEventListener("click",()=>vote(false));
+function save(){store.set("svitlo-live",st)}
+function render(){$("que").value=st.gid||"";renderPlaces();renderFound();renderSide();draw();renderCrowd()}
+function setDay(d){day=d;$("d0").setAttribute("aria-selected",d===0);$("d1").setAttribute("aria-selected",d===1);renderSide();draw()}
+$("d0").addEventListener("click",()=>setDay(0));$("d1").addEventListener("click",()=>setDay(1));
+const ro=new ResizeObserver(draw);ro.observe($("dial"));
+
+async function boot(){
+  $("city").value=st.city||"";$("street").value=st.street||"";$("house").value=st.house==="-"?"":st.house||"";
+  $("street").disabled=!st.city;$("house").disabled=!st.street;
+  try{await loadSched()}catch(e){$("state").textContent="Немає зв'язку з сервером";$("next").textContent="Перевірте інтернет і оновіть сторінку."}
+  render();
+  if(st.street)requestStreet();
+}
+boot();
+setInterval(tick,1000);
+setInterval(async()=>{try{await loadSched()}catch(e){}render()},5*60e3);
+}
+</script>
+</body>
+</html>

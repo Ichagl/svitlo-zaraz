@@ -1,0 +1,11 @@
+{
+  "name": "svitlo-scraper",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "scrape": "node scrape.mjs"
+  },
+  "dependencies": {
+    "puppeteer": "25.18.1"
+  }
+}
