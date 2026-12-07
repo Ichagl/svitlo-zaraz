@@ -1,10 +1,13 @@
-// Збирач графіків ДТЕК Київські регіональні електромережі (dtek-krem.com.ua).
-// Сайт захищений Imperva Incapsula, тому сторінку відкриваємо в headless Chrome
+// Збирач графіків ДТЕК: Київські регіональні електромережі (Київщина) і Київські електромережі (Київ).
+// Сайти захищені Imperva Incapsula, тому сторінки відкриваємо в headless Chrome
 // і робимо ті самі запити, що й форма на сайті. Запускається GitHub Actions кожні ~10 хв.
 import puppeteer from "puppeteer";
 
-const SHUTDOWNS_URL = "https://www.dtek-krem.com.ua/ua/shutdowns";
-const REGION = "kyiv-region";
+// region id in the database → DTEK site. cityName: the site lists streets of this one city only.
+const REGIONS = [
+  { id: "kyiv-region", url: "https://www.dtek-krem.com.ua/ua/shutdowns", metaKey: "scrape" },
+  { id: "kyiv", url: "https://www.dtek-kem.com.ua/ua/shutdowns", metaKey: "scrape:kyiv", cityName: "м. Київ" },
+];
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://jrureicdkzyhpdebjvhp.supabase.co";
 const SUPABASE_KEY = process.env.SUPABASE_KEY || "sb_publishable_ZvDQRMTeX1jpebqrhQYn6w_OEeoAAGA"; // publishable key, not secret
 const TOKEN = process.env.INGEST_TOKEN;        // secret: lets this script write data
@@ -70,6 +73,9 @@ async function waitReady(page) {
 // the same request the site's own form sends; a stale updateFact makes the server include fact + preset
 async function getHomeNum(page, city, street) {
   const raw = await page.evaluate(async (city, street) => {
+    const fields = [];
+    if (city !== null) fields.push(["city", city]);
+    fields.push(["street", street], ["updateFact", "01.01.2000 00:00"]);
     const meta = (n) => document.querySelector('meta[name="' + n + '"]').content;
     const resp = await fetch(meta("ajaxUrl"), {
       method: "POST",
@@ -78,12 +84,8 @@ async function getHomeNum(page, city, street) {
         "X-Requested-With": "XMLHttpRequest",
         "X-CSRF-Token": meta("csrf-token"),
       },
-      body: new URLSearchParams([
-        ["method", "getHomeNum"],
-        ["data[0][name]", "city"], ["data[0][value]", city],
-        ["data[1][name]", "street"], ["data[1][value]", street],
-        ["data[2][name]", "updateFact"], ["data[2][value]", "01.01.2000 00:00"],
-      ]),
+      body: new URLSearchParams([["method", "getHomeNum"],
+        ...fields.flatMap(([n, v], i) => [["data[" + i + "][name]", n], ["data[" + i + "][value]", v]])]),
     });
     if (!resp.ok) return "HTTP " + resp.status;
     return resp.text();
@@ -122,74 +124,129 @@ function houseRows(data) {
   }));
 }
 
-async function main() {
-  const started = new Date().toISOString();
-  const status = { ok: false, started, region: REGION };
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: ["--no-sandbox", "--disable-blink-features=AutomationControlled"],
-    ignoreDefaultArgs: ["--enable-automation"],
-  });
+// streets on the page: {city: [streets]} for the region site, or a plain list for a one-city site
+function streetPairs(streets, region) {
+  if (Array.isArray(streets)) return streets.map((s) => [region.cityName, typeof s === "string" ? s : s?.name || String(s)]);
+  const pairs = [];
+  for (const [c, list] of Object.entries(asObj(streets))) for (const s of asList(list)) pairs.push([c, s]);
+  return pairs;
+}
+
+const short = (v, n = 1500) => { try { return JSON.stringify(v).slice(0, n); } catch { return String(v).slice(0, n); } };
+
+// opens the region page and refreshes its schedules and street list; returns a worker for house lookups
+async function openRegion(browser, region) {
+  const status = { ok: false, started: new Date().toISOString(), region: region.id };
+  const page = await browser.newPage();
+  const ctx = { region, page, status, cityParam: undefined };
   try {
-    const page = await browser.newPage();
-    await page.goto(SHUTDOWNS_URL, { waitUntil: "domcontentloaded", timeout: 120_000 });
+    await page.goto(region.url, { waitUntil: "domcontentloaded", timeout: 120_000 });
     await waitReady(page);
 
     const streets = await page.evaluate(() => DisconSchedule.streets);
     let fact = await page.evaluate(() => (typeof DisconSchedule.fact === "object" ? DisconSchedule.fact : null));
     let preset = await page.evaluate(() => (typeof DisconSchedule.preset === "object" ? DisconSchedule.preset : null));
-    const cities = Object.keys(asObj(streets));
-    status.cities = cities.length;
+    const pairs = streetPairs(streets, region);
+    status.cities = new Set(pairs.map((p) => p[0])).size;
+    status.streets = pairs.length;
+
+    // how this site wants the city in the ajax form: the real name, or no city field at all
+    const modes = { name: (c) => c, none: () => null, empty: () => "" };
+    ctx.lookup = async (city, street) => {
+      const tries = ctx.cityParam ? [ctx.cityParam] : region.cityName ? ["name", "none", "empty"] : ["name"];
+      let last;
+      for (const m of tries) {
+        try { const d = await getHomeNum(page, modes[m](city), street); ctx.cityParam = m; return d; }
+        catch (e) { last = e; if (String(e.message).startsWith("blocked")) throw e; }
+      }
+      throw last;
+    };
 
     // 1. schedules for every group
-    if (!fact?.data || !preset?.sch_names) {
-      const city = cities[0];
-      const resp = await getHomeNum(page, city, asList(streets[city])[0]);
-      fact = fact?.data ? fact : resp.fact;
-      preset = preset?.sch_names ? preset : resp.preset;
+    let sample = null;
+    if ((!fact?.data || !preset?.sch_names) && pairs.length) {
+      sample = await ctx.lookup(pairs[0][0], pairs[0][1]);
+      fact = fact?.data ? fact : sample.fact;
+      preset = preset?.sch_names ? preset : sample.preset;
     }
     const rows = scheduleRows(fact, preset);
     status.groups = new Set(rows.map((r) => r.group_id)).size;
     status.days = [...new Set(rows.map((r) => r.day))].sort();
     status.source_update = fact?.update || null;
-    if (rows.length) await rpc("ingest_schedule", { p_token: TOKEN, p_region: REGION, p_rows: rows, p_source_update: fact?.update || null });
+    if (rows.length) await rpc("ingest_schedule", { p_token: TOKEN, p_region: region.id, p_rows: rows, p_source_update: fact?.update || null });
 
-    // 2. city/street list, refreshed once a day
-    const meta = await select(`meta?key=eq.streets_synced&select=updated_at`);
-    const fresh = meta[0] && Date.now() - Date.parse(meta[0].updated_at) < 24 * 3600_000;
-    if (!fresh && cities.length) {
-      const pairs = [];
-      for (const c of cities) for (const s of asList(streets[c])) pairs.push([c, s]);
-      for (let i = 0; i < pairs.length; i += 4000) {
-        await rpc("ingest_streets", { p_token: TOKEN, p_region: REGION, p_rows: pairs.slice(i, i + 4000) });
-      }
-      await rpc("set_meta", { p_token: TOKEN, p_key: "streets_synced", p_value: { pairs: pairs.length, cities: cities.length } });
-      status.streets_synced = pairs.length;
+    // a snapshot of what a new site sends, so its format can be checked without a browser
+    if (region.cityName) {
+      try {
+        if (!sample && pairs.length) sample = await ctx.lookup(pairs[0][0], pairs[0][1]);
+        const ds = await page.evaluate(() => Object.keys(DisconSchedule));
+        await rpc("set_meta", { p_token: TOKEN, p_key: "probe:" + region.id, p_value: {
+          at: new Date().toISOString(), discon_keys: ds, streets_type: Array.isArray(streets) ? "array" : typeof streets,
+          streets_sample: short(Array.isArray(streets) ? streets.slice(0, 5) : Object.fromEntries(Object.entries(asObj(streets)).slice(0, 2)), 800),
+          pairs: pairs.length, first_pair: pairs[0] || null, city_param: ctx.cityParam || "unknown",
+          fact_days: Object.keys(asObj(fact?.data)).length, fact_group_keys: Object.keys(asObj(Object.values(asObj(fact?.data))[0])).slice(0, 30),
+          preset_keys: Object.keys(asObj(preset)), sch_names: short(preset?.sch_names, 600),
+          sample_keys: sample ? Object.keys(sample) : null, sample_houses: sample ? short(Object.fromEntries(Object.entries(asObj(sample.data)).slice(0, 3)), 1500) : null,
+        } });
+      } catch (e) { status.probe_error = String(e.message || e); }
     }
 
-    // 3. houses → queues for streets that visitors asked about
-    const queue = await rpc("next_street_requests", { p_token: TOKEN, p_limit: MAX_STREETS_PER_RUN });
-    status.streets_done = 0;
-    for (const req of queue || []) {
-      try {
-        const data = await getHomeNum(page, req.city, req.street);
-        await rpc("ingest_houses", { p_token: TOKEN, p_region: REGION, p_city: req.city, p_street: req.street, p_rows: houseRows(data) });
-        status.streets_done++;
-      } catch (e) {
-        await rpc("fail_street_request", { p_token: TOKEN, p_region: REGION, p_city: req.city, p_street: req.street, p_error: String(e.message || e) });
-        if (String(e.message).startsWith("blocked")) break;
+    // 2. city/street list, refreshed once a day
+    const key = region.id === "kyiv-region" ? "streets_synced" : "streets_synced:" + region.id;
+    const meta = await select(`meta?key=eq.${encodeURIComponent(key)}&select=updated_at`);
+    const fresh = meta[0] && Date.now() - Date.parse(meta[0].updated_at) < 24 * 3600_000;
+    if (!fresh && pairs.length) {
+      for (let i = 0; i < pairs.length; i += 4000) {
+        await rpc("ingest_streets", { p_token: TOKEN, p_region: region.id, p_rows: pairs.slice(i, i + 4000) });
       }
-      await sleep(2500);
+      await rpc("set_meta", { p_token: TOKEN, p_key: key, p_value: { pairs: pairs.length, cities: status.cities } });
+      status.streets_synced = pairs.length;
     }
     status.ok = true;
   } catch (e) {
     status.error = String(e.message || e);
+  }
+  return ctx;
+}
+
+async function main() {
+  const browser = await puppeteer.launch({
+    headless: true,
+    args: ["--no-sandbox", "--disable-blink-features=AutomationControlled"],
+    ignoreDefaultArgs: ["--enable-automation"],
+  });
+  const ctxs = {};
+  try {
+    for (const region of REGIONS) ctxs[region.id] = await openRegion(browser, region);
+
+    // 3. houses → queues for streets that visitors asked about
+    const queue = await rpc("next_street_requests", { p_token: TOKEN, p_limit: MAX_STREETS_PER_RUN });
+    for (const c of Object.values(ctxs)) c.status.streets_done = 0;
+    for (const req of queue || []) {
+      const ctx = ctxs[req.region];
+      try {
+        if (!ctx?.lookup || ctx.blocked) throw new Error(ctx?.status.error || "unknown region " + req.region);
+        const data = await ctx.lookup(req.city, req.street);
+        await rpc("ingest_houses", { p_token: TOKEN, p_region: req.region, p_city: req.city, p_street: req.street, p_rows: houseRows(data) });
+        ctx.status.streets_done++;
+      } catch (e) {
+        await rpc("fail_street_request", { p_token: TOKEN, p_region: req.region, p_city: req.city, p_street: req.street, p_error: String(e.message || e) });
+        if (ctx && String(e.message).startsWith("blocked")) ctx.blocked = true;
+      }
+      await sleep(2500);
+    }
+  } catch (e) {
+    console.error(e);
     process.exitCode = 1;
   } finally {
     await browser.close();
-    status.finished = new Date().toISOString();
-    console.log(JSON.stringify(status));
-    try { await rpc("set_meta", { p_token: TOKEN, p_key: "scrape", p_value: status }); } catch (e) { console.error(e.message); }
+    for (const region of REGIONS) {
+      const st = ctxs[region.id]?.status || { ok: false, region: region.id, error: "not started" };
+      st.finished = new Date().toISOString();
+      if (!st.ok && region.id === "kyiv-region") process.exitCode = 1;
+      console.log(JSON.stringify(st));
+      try { await rpc("set_meta", { p_token: TOKEN, p_key: region.metaKey, p_value: st }); } catch (e) { console.error(e.message); }
+    }
   }
 }
 
