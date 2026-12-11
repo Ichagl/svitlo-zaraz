@@ -12,6 +12,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL || "https://jrureicdkzyhpdebjvhp.s
 const SUPABASE_KEY = process.env.SUPABASE_KEY || "sb_publishable_ZvDQRMTeX1jpebqrhQYn6w_OEeoAAGA"; // publishable key, not secret
 const TOKEN = process.env.INGEST_TOKEN;        // secret: lets this script write data
 const MAX_STREETS_PER_RUN = Number(process.env.MAX_STREETS || 6);
+const FAIL_AFTER_RUNS = Number(process.env.FAIL_AFTER_RUNS || 3); // failed runs in a row before the job is marked failed
 
 if (!TOKEN || !SUPABASE_KEY) {
   console.error("INGEST_TOKEN and SUPABASE_KEY are required");
@@ -134,8 +135,26 @@ function streetPairs(streets, region) {
 
 const short = (v, n = 1500) => { try { return JSON.stringify(v).slice(0, n); } catch { return String(v).slice(0, n); } };
 
-// opens the region page and refreshes its schedules and street list; returns a worker for house lookups
+// the DTEK site sometimes does not let the browser through in time (bot check, waiting room, a slow answer):
+// try the page once more before giving up on this run
+const REGION_ATTEMPTS = 2;
 async function openRegion(browser, region) {
+  let ctx;
+  for (let attempt = 1; attempt <= REGION_ATTEMPTS; attempt++) {
+    ctx = await openRegionOnce(browser, region);
+    ctx.status.attempts = attempt;
+    if (ctx.status.ok) return ctx;
+    console.log(`::warning::${region.id}: спроба ${attempt} не вдалась: ${ctx.status.error}`);
+    if (attempt < REGION_ATTEMPTS) {
+      await ctx.page.close().catch(() => {});
+      await sleep(15_000);
+    }
+  }
+  return ctx;
+}
+
+// opens the region page and refreshes its schedules and street list; returns a worker for house lookups
+async function openRegionOnce(browser, region) {
   const status = { ok: false, started: new Date().toISOString(), region: region.id };
   const page = await browser.newPage();
   const ctx = { region, page, status, cityParam: undefined };
@@ -243,7 +262,19 @@ async function main() {
     for (const region of REGIONS) {
       const st = ctxs[region.id]?.status || { ok: false, region: region.id, error: "not started" };
       st.finished = new Date().toISOString();
-      if (!st.ok && region.id === "kyiv-region") process.exitCode = 1;
+      if (!st.ok) {
+        // one bad run is normal for this site; fail the job (and send GitHub's email) only when it keeps failing
+        let prev = null;
+        try { prev = (await select(`meta?key=eq.${encodeURIComponent(region.metaKey)}&select=value`))[0]?.value; } catch { /* keep going */ }
+        st.fail_streak = (prev && !prev.ok ? prev.fail_streak || 1 : 0) + 1;
+        const msg = `${region.id}: ${st.error || "unknown error"} (збій поспіль: ${st.fail_streak})`;
+        if (region.id === "kyiv-region" && st.fail_streak >= FAIL_AFTER_RUNS) {
+          process.exitCode = 1;
+          console.log(`::error::${msg}`);
+        } else {
+          console.log(`::warning::${msg}`);
+        }
+      }
       console.log(JSON.stringify(st));
       try { await rpc("set_meta", { p_token: TOKEN, p_key: region.metaKey, p_value: st }); } catch (e) { console.error(e.message); }
     }
