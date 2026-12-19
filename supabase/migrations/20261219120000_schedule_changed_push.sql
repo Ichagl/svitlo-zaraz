@@ -41,7 +41,10 @@ begin
                    else (select count(*) from unnest(private.halves(old)) v where v = 1) / 2.0 end);
       insert into public.push_events (region, city, street, house, kind, info, dedup)
       values (w.region, w.city, w.street, w.house, 'sched_changed', info,
-        'chg|' || w.region || '|' || w.city || '|' || w.street || '|' || w.house || '|' || r.gid || '|' || r.d || '|' || md5(r.hours::text))
+        -- old → new hours and the moment: a return to earlier hours (A → B → A → B) is a new event each time,
+        -- while a repeat of this same call cannot queue it twice
+        'chg|' || w.region || '|' || w.city || '|' || w.street || '|' || w.house || '|' || r.gid || '|' || r.d || '|'
+          || md5(coalesce(old::text, '') || '>' || r.hours::text) || '|' || extract(epoch from now())::bigint)
       on conflict (dedup) do nothing;
       if found then n := n + 1; end if;
     end loop;

@@ -19,7 +19,7 @@ function spans(hours: string[], state: number) {
     if (hv[i] !== state || hv[i - 1] === state) continue;
     let j = i;
     while (j < hv.length && hv[j] === state) j++;
-    out.push(`${hhmm(i)}–${hhmm(j)}`.replace("–48:00", "–24:00"));
+    out.push(`${hhmm(i)}–${hhmm(j)}`);
   }
   return out.join(", ");
 }
@@ -62,7 +62,8 @@ Deno.serve(async () => {
   if (cerr || !cfg) return json({ error: "no push config" }, 500);
   webpush.setVapidDetails(cfg.subject, cfg.public_key, cfg.private_key);
 
-  const { data: events } = await sb.from("push_events").select("*").is("sent_at", null).order("id").limit(100);
+  const { data: events, error: eerr } = await sb.from("push_events").select("*").is("sent_at", null).order("id").limit(100);
+  if (eerr) return json({ error: `push_events: ${eerr.message}` }, 500);
   let sent = 0, failed = 0, gone = 0, skipped = 0;
   const errors: string[] = [];
   for (const ev of events || []) {
