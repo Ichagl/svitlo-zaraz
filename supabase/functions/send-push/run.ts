@@ -44,6 +44,8 @@ export function message(ev: any, label: string) {
     return { title: `💡 ${label}: за графіком дають світло`, body: `${addr}. З ${info.at} світло має бути${info.until ? " до " + info.until : ""}. Якщо його немає, відмітьте на сайті.` };
   if (ev.kind === "emergency")
     return { title: `⚡ ${label}: аварійне відключення`, body: `${addr}. ${info.end ? "Орієнтовно до " + info.end + "." : "Час відновлення невідомий."} Графік зараз не діє.` };
+  if (ev.kind === "neighbors_off")
+    return { title: `👥 ${label}: сусіди пишуть, що світла немає`, body: `${addr}. Відміток «немає» з вашої вулиці: ${info.n}. За графіком світло має бути, ДТЕК аварію ще не підтвердив.` };
   if (ev.kind === "planned")
     return { title: `🔧 ${label}: планові роботи`, body: `${addr}. ${info.start ? "З " + info.start : ""}${info.end ? " до " + info.end : ""}.` };
   if (ev.kind === "emergency_end")
@@ -89,8 +91,8 @@ export async function run(sb: any, webpush: any, now: () => Date = () => new Dat
     if (!claimed?.length) continue;
     const isSched = String(ev.kind).startsWith("sched_");
     const isChange = ev.kind === "sched_changed";
-    const ttl = isChange ? 3 * 3600 : isSched ? 1800 : 6 * 3600;
-    const urgency = ev.kind === "emergency" || ev.kind === "sched_off" ? "high" : "normal";
+    const ttl = isChange ? 3 * 3600 : isSched ? 1800 : ev.kind === "neighbors_off" ? 3600 : 6 * 3600;
+    const urgency = ["emergency", "neighbors_off", "sched_off"].includes(ev.kind) ? "high" : "normal";
     const expires = Date.parse(ev.created_at || now().toISOString()) + ttl * 1000;
     const { data: watches } = await sb.from("push_watch")
       .select("label, gid, sched, sub:push_subs(id, endpoint, p256dh, auth)")

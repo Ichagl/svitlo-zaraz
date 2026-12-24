@@ -178,3 +178,11 @@ test("emergency messages: new end time and what happens after the repair", () =>
   assert.match(ev("restored", { sched: { state: 0 } }).body, /Світло вже має бути/);
   assert.match(ev("restored", {}).body, /Світло вже має бути/);                // events queued before this change
 });
+
+test("neighbours' warning: clear that it is not confirmed, high urgency, one hour TTL", async () => {
+  const w = world(); w.push_events[0].kind = "neighbors_off"; w.push_events[0].info = { n: 3, gid: "g" };
+  const db = fakeDb(w); const wp = fakePush({});
+  await run(db, wp, at(0));
+  assert.equal(wp.calls.length, 2); assert.equal(wp.calls[0].opts.TTL, 3600); assert.equal(wp.calls[0].opts.urgency, "high");
+  const p = JSON.parse(wp.calls[0].payload); assert.match(p.title, /сусіди пишуть/); assert.match(p.body, /: 3\..*ще не підтвердив/);
+});
