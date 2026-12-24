@@ -165,6 +165,8 @@ button{cursor:pointer}
 .vb.yes{background:var(--sun);border-color:var(--sun);color:#14161c}
 .vb[disabled]{opacity:.55;cursor:default}
 .mine{margin-top:12px;font-weight:600;min-height:1.5em}
+.share{min-height:46px;padding:8px 18px;border-radius:999px;border:2px solid var(--ink);background:transparent;font-weight:700}
+.sharemsg{color:var(--mute);font-size:14px;margin-top:8px;min-height:1.5em}
 .meter{display:grid;gap:10px}
 .row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.2em;gap:10px;align-items:center}
 .bar{height:22px;border-radius:6px;background:var(--line);overflow:hidden}
@@ -184,6 +186,8 @@ button{cursor:pointer}
         <button class="vb" id="vn">Світла немає</button>
       </div>
       <div class="mine" id="mine"></div>
+      <button class="share" type="button" id="share">Поділитися з сусідами</button>
+      <div class="sharemsg" id="sharemsg" role="status"></div>
     </div>
     <div class="meter" id="meter" aria-live="polite"></div>
   </div>

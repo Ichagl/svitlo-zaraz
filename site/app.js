@@ -422,7 +422,7 @@ async function toggleNotify(i) {
     await getSub(true);
     pushMsg(
       (await setNotify(p, true))
-        ? `Сповіщення для «${p.n}» увімкнено. Напишемо про вимкнення за графіком, зміну графіка, аварії та планові роботи за цією адресою.`
+        ? `Сповіщення для «${p.n}» увімкнено. Напишемо про вимкнення за графіком, зміну графіка, аварії, планові роботи та коли сусіди пишуть, що світла немає.`
         : "Сповіщення не увімкнено: сервер не зберіг підписку. Спробуйте ще раз трохи згодом.",
     );
   } catch (e) {
@@ -844,7 +844,45 @@ function setDay(t) {
   $("d0").addEventListener("click", () => setDay(0)),
   $("d1").addEventListener("click", () => setDay(1)));
 const ro = new ResizeObserver(draw);
+// Посилання для чату будинку: відкриває ту саму вулицю, номер будинку сусід вкаже сам.
+// Адреса стоїть після #, тому на сервер сайту вона не потрапляє.
+function shareLink() {
+  const q = st.city && st.street ? "#" + new URLSearchParams({ r: R(), c: st.city, s: st.street }) : "";
+  return location.origin + "/" + q;
+}
+async function share() {
+  const url = shareLink(),
+    text = st.street
+      ? `Графік відключень світла, ${st.street}. Відмітьте, чи є у вас світло: так сусіди швидше дізнаються про аварію.`
+      : "Графік відключень світла за адресою: Київ і область.";
+  if (navigator.share)
+    try {
+      await navigator.share({ title: "Світло зараз", text, url });
+      return setText("sharemsg", "");
+    } catch (e) {
+      if (e.name === "AbortError") return;
+    }
+  try {
+    await navigator.clipboard.writeText(text + " " + url);
+    setText("sharemsg", "Посилання скопійовано. Вставте його в чат будинку.");
+  } catch (e) {
+    setText("sharemsg", "Скопіюйте посилання: " + url);
+  }
+}
+function openShared() {
+  const q = new URLSearchParams(location.hash.slice(1)),
+    city = (q.get("c") || "").slice(0, 120),
+    street = (q.get("s") || "").slice(0, 160),
+    region = q.get("r") === "kyiv" ? "kyiv" : DEF_REGION;
+  if (!city || !street) return;
+  history.replaceState(null, "", location.pathname);
+  if (city === st.city && street === st.street && region === R()) return;
+  clearOutage();
+  Object.assign(st, { region, city, street, house: "", gid: "", groups: [], act: -1 });
+  save();
+}
 async function boot() {
+  openShared();
   (($("city").value = st.city || ""),
     ($("street").value = st.street || ""),
     ($("house").value = "-" === st.house ? "" : st.house || ""),
@@ -853,6 +891,7 @@ async function boot() {
   await loadSched();
   (render(), st.street && requestStreet(), st.places.some((t) => t.notify) && syncPush());
 }
+$("share").addEventListener("click", share);
 $("pick").addEventListener("submit", (e) => e.preventDefault());
 async function refresh() {
   await loadSched();
@@ -866,6 +905,7 @@ document.addEventListener("visibilitychange", () => {
   if (st.street) requestStreet();
 });
 addEventListener("online", refresh);
+addEventListener("hashchange", () => location.hash && location.reload()); // відкрили посилання від сусіда у вже відкритій вкладці
 ro.observe($("dial"));
 boot();
 setInterval(tick, 1e3);
