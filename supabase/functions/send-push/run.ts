@@ -46,8 +46,14 @@ export function message(ev: any, label: string) {
     return { title: `⚡ ${label}: аварійне відключення`, body: `${addr}. ${info.end ? "Орієнтовно до " + info.end + "." : "Час відновлення невідомий."} Графік зараз не діє.` };
   if (ev.kind === "planned")
     return { title: `🔧 ${label}: планові роботи`, body: `${addr}. ${info.start ? "З " + info.start : ""}${info.end ? " до " + info.end : ""}.` };
-  if (ev.kind === "restored")
-    return { title: `💡 ${label}: світло повернули`, body: `${addr}. Аварійне відключення завершено, діє звичайний графік.` };
+  if (ev.kind === "emergency_end")
+    return { title: `⚡ ${label}: аварія, новий час відновлення`, body: `${addr}. ДТЕК орієнтує на ${info.end}${info.old_end ? `, раніше було ${info.old_end}` : ""}.` };
+  if (ev.kind === "restored") {
+    // аварії вже немає, але за графіком світла зараз може не бути
+    if (info.sched?.state === 1)
+      return { title: `✅ ${label}: аварію усунули`, body: `${addr}. За графіком зараз вимкнення${info.sched.until ? ` до ${info.sched.until}` : ""}. Якщо світло є, відмітьте на сайті.` };
+    return { title: `💡 ${label}: аварію усунули`, body: `${addr}. Світло вже має бути, діє звичайний графік. Якщо його немає, відмітьте на сайті.` };
+  }
   return null;
 }
 
