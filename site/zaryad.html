@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор заряду на час відключення світла | Світло зараз</title>
+<meta name="description" content="Скільки протримає павербанк, зарядна станція чи акумулятор з інвертором під час вимкнення світла і яку ємність купити. Враховує графік вашої черги ДТЕК.">
+<link rel="canonical" href="https://svitlozaraz.com.ua/zaryad">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Світло зараз">
+<meta property="og:locale" content="uk_UA">
+<meta property="og:title" content="Калькулятор заряду на час відключення світла | Світло зараз">
+<meta property="og:description" content="Скільки протримає павербанк, зарядна станція чи акумулятор з інвертором під час вимкнення світла і яку ємність купити. Враховує графік вашої черги ДТЕК.">
+<meta property="og:url" content="https://svitlozaraz.com.ua/zaryad">
+<meta property="og:image" content="https://svitlozaraz.com.ua/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon-192.png" type="image/png">
+<meta name="theme-color" content="#ffcc00">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/manrope-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://jrureicdkzyhpdebjvhp.supabase.co" crossorigin>
+<style>
+@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(/fonts/manrope-cyrillic-wght-normal.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(/fonts/manrope-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101217);--ink:light-dark(#14161c,#f2f3f5);--mute:light-dark(#5b606b,#a3a8b3);--line:light-dark(#e3e5ea,#262a33);--card:light-dark(#f6f7f9,#171a21);--sun:#ffcc00;--sun2:light-dark(#8a6500,#ffd84d);--off:light-dark(#2a2e38,#3a3f4b);--red:#ff5a4e;--red2:light-dark(#c42a1e,#ff7a70);--ok:light-dark(#0b7a3e,#5fd394)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;margin:0}
+.band{padding-block:clamp(22px,4vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+select,button,input{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}.top :focus-visible{outline-color:#14161c}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--sun);color:#14161c}
+.back{display:inline-flex;align-items:center;min-height:44px;color:#14161c;font-weight:600}
+.top h1{font-size:clamp(28px,4.6vw,46px);max-width:22ch;margin-top:4px}
+.top p{margin:8px 0 0;max-width:62ch}
+.mine{margin-top:14px;padding:12px 14px;border:2px solid #14161c;border-radius:12px;max-width:760px;font-weight:600}
+.mine:empty{display:none}
+.mine small{display:block;font-weight:400;margin-top:2px}
+.hrs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.chip{min-height:44px;padding:6px 16px;border-radius:999px;border:2px solid #14161c;background:transparent;color:#14161c;font-weight:600;font-size:15px}
+.chip[aria-pressed=true]{background:#14161c;color:var(--sun)}
+.hrs label{font-weight:600;display:flex;gap:8px;align-items:center}
+.hrs input{width:5.5em;min-height:46px;padding:8px 10px;border-radius:10px;border:2px solid #14161c;background:#fff;color:#14161c}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <a class="back" href="/">← Графік відключень</a>
+    <h1>Чи вистачить заряду на вимкнення?</h1>
+    <p>Оберіть прилади і свій павербанк, зарядну станцію або акумулятор. Калькулятор покаже, скільки вони протримають, яку ємність брати і чи встигне носій зарядитися, поки є світло.</p>
+    <div class="mine" id="mine"></div>
+    <div class="hrs" id="hrs" role="group" aria-label="Тривалість вимкнення">
+      <label>Вимкнення триває, год <input id="h" type="number" min="0.5" max="48" step="0.5" inputmode="decimal"></label>
+    </div>
+  </div>
+</header>
+
+<style>
+.res{background:var(--off);color:#f2f3f5}
+.res .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
+.k{background:rgba(255,255,255,.06);border-radius:14px;padding:14px 16px}
+.k span{font-size:14px;color:#c9cdd6;display:block}
+.k b{display:block;font-size:clamp(28px,4vw,38px);line-height:1.1;margin:2px 0}
+.k b.y{color:var(--sun)}.k b.r{color:var(--red)}.k b.g{color:#5fd394}
+.k small{color:#c9cdd6;font-size:14px}
+.meter{height:12px;border-radius:6px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:8px}
+.meter i{display:block;height:100%;background:var(--sun)}
+.warn{grid-column:1/-1;margin:0;font-weight:600;color:#ffd84d}
+.warn:empty{display:none}
+</style>
+<section class="band res" aria-live="polite">
+  <div class="wrap" id="res"></div>
+</section>
+
+<style>
+.dev h2,.bat h2{font-size:clamp(22px,3vw,30px)}
+.sub{color:var(--mute);margin:6px 0 0;max-width:70ch}
+.list{margin-top:14px;display:grid;gap:8px}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 6em 5em 5.5em 44px;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.row.off{opacity:.55;background:transparent}
+.row input[type=checkbox]{width:24px;height:24px;accent-color:var(--sun2);justify-self:center}
+.row input[type=number],.row input[type=text]{min-height:42px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);width:100%}
+.row .nm b{display:block;font-weight:600;line-height:1.25}
+.row .nm small{color:var(--mute);font-size:13px}
+.row label{display:grid;font-size:12px;color:var(--mute)}
+.del{min-height:44px;border:0;background:none;color:var(--mute);font-weight:800;font-size:20px}
+.add{margin-top:12px;min-height:44px;padding:8px 16px;border-radius:999px;border:2px dashed var(--ink);background:transparent;font-weight:600}
+@media(max-width:600px){.row{grid-template-columns:36px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 40px}.row .nm{grid-column:2/-1}.row label:nth-of-type(1){grid-column:2}.row .del{grid-row:1;grid-column:5}}
+</style>
+<section class="band dev">
+  <div class="wrap">
+    <h2>Що будете живити</h2>
+    <p class="sub">Потужність — типова для приладу; гляньте на наліпку свого і поправте. Для холодильника вказано середнє споживання: компресор працює не постійно.</p>
+    <div class="list" id="list"></div>
+    <button type="button" class="add" id="add">+ Свій прилад</button>
+  </div>
+</section>
+
+<style>
+.bat{border-top:1px solid var(--line)}
+.types{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.types button{min-height:44px;padding:6px 16px;border-radius:999px;border:2px solid var(--ink);background:transparent;font-weight:600}
+.types button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.flds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin-top:14px;max-width:900px}
+.flds label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.flds input,.flds select{min-height:46px;padding:8px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card);width:100%}
+.sizes{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.sizes button{min-height:40px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:15px}
+.how{margin-top:22px;color:var(--mute);font-size:14px;max-width:80ch}
+.how summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:44px;display:flex;align-items:center}
+</style>
+<section class="band bat">
+  <div class="wrap">
+    <h2>Ваш носій</h2>
+    <div class="types" id="types" role="group" aria-label="Тип носія">
+      <button type="button" data-t="pb">Павербанк</button>
+      <button type="button" data-t="st">Зарядна станція</button>
+      <button type="button" data-t="ac">Акумулятор + інвертор</button>
+    </div>
+    <div class="flds" id="flds"></div>
+    <div class="sizes" id="sizes"></div>
+    <details class="how">
+      <summary>Як рахуємо</summary>
+      <p>Енергія приладів = потужність × години × кількість. Павербанк: ємність у мА·год × 3,7 В, з неї до пристрою доходить близько 65% (перетворення на 5–20 В і нагрів). Зарядна станція: віддає близько 85% через розетку і 90% через USB чи 12 В. Свинцевий акумулятор варто розряджати лише до 50%, LiFePO4 — до 90%, далі ще 85% на інвертор. Рекомендована ємність — з запасом 20% на холод, старіння і неточні наліпки. Пікова потужність — усе ввімкнене разом плюс пусковий струм найбільшого двигуна (холодильник, насос).</p>
+      <p>Це оцінка, а не гарантія: реальне споживання залежить від моделі, температури та віку акумулятора.</p>
+    </details>
+  </div>
+</section>
+
+<script src="/zaryad.js" defer></script>
+</body>
+</html>
