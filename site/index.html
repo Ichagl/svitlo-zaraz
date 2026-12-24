@@ -3,23 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Світло зараз</title>
-<meta name="description" content="Графік відключень світла за вашою адресою на Київщині: коли вимкнуть і коли дадуть, таймер до наступного вимкнення, відмітки сусідів. Дані ДТЕК Київські регіональні електромережі.">
+<title>Графік відключень світла за адресою: Київ і область | Світло зараз</title>
+<meta name="description" content="Коли вимкнуть і коли дадуть світло за вашою адресою в Києві та Київській області: черга, графік ДТЕК на сьогодні й завтра, таймер, сповіщення й відмітки сусідів.">
+<link rel="canonical" href="https://svitlozaraz.com.ua/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Світло зараз">
+<meta property="og:locale" content="uk_UA">
+<meta property="og:title" content="Графік відключень світла за адресою: Київ і область | Світло зараз">
+<meta property="og:description" content="Коли вимкнуть і коли дадуть світло за вашою адресою в Києві та Київській області: черга, графік ДТЕК на сьогодні й завтра, таймер, сповіщення й відмітки сусідів.">
+<meta property="og:url" content="https://svitlozaraz.com.ua/">
+<meta property="og:image" content="https://svitlozaraz.com.ua/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon-192.png" type="image/png">
 <meta name="theme-color" content="#ffcc00">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Світло">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/manrope-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://jrureicdkzyhpdebjvhp.supabase.co" crossorigin>
 <style>
+@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(/fonts/manrope-cyrillic-wght-normal.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(/fonts/manrope-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* VOICE everyday utility, calm and exact, used in a hurry on a phone
    IDEA a household power indicator: a lamp that is lit or dark, and a 24-hour dial like a timer switch
    PICTURE large 24h ring dial: lit hours in electric yellow, outages dark, possible outages hatched, a hand at now
    COLOUR ground white / night ink, electric yellow #ffcc00 dominant, ink support, coral for "немає"
    TYPE Manrope 800 for figures and titles, Manrope for text
    LAYOUT laptop: dial left, status + intervals right; phone: title, dial, controls, list */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101217);--ink:light-dark(#14161c,#f2f3f5);--mute:light-dark(#5b606b,#a3a8b3);--line:light-dark(#e3e5ea,#262a33);--card:light-dark(#f6f7f9,#171a21);--sun:#ffcc00;--sun2:light-dark(#b38600,#ffd84d);--off:light-dark(#2a2e38,#3a3f4b);--red:#ff5a4e}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101217);--ink:light-dark(#14161c,#f2f3f5);--mute:light-dark(#5b606b,#a3a8b3);--line:light-dark(#e3e5ea,#262a33);--card:light-dark(#f6f7f9,#171a21);--sun:#ffcc00;--sun2:light-dark(#8a6500,#ffd84d);--off:light-dark(#2a2e38,#3a3f4b);--red:#ff5a4e;--red2:light-dark(#c42a1e,#ff7a70)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -29,7 +43,7 @@ h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;margin:0}
 .wrap{max-width:1180px;margin:0 auto}
 select,button,input{font:inherit;font-size:16px;color:inherit}
 button{cursor:pointer}
-:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}.top :focus-visible{outline-color:#14161c}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -60,7 +74,7 @@ button{cursor:pointer}
 .pgo{padding:6px 8px 6px 14px;text-align:left}
 .ic{padding:6px 8px;font-weight:800;opacity:.7}
 .ic:hover{opacity:1}
-.chip.on{background:#14161c;color:var(--sun)}
+.chip.on,.chip.cur{background:#14161c;color:var(--sun)}
 .pform{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
 .pname{min-height:40px;padding:6px 12px;border-radius:999px;border:2px solid #14161c;background:#fff;color:#14161c;flex:1 1 14em;max-width:22em}
 .plim{align-self:center;font-size:14px;font-weight:600}
@@ -75,11 +89,11 @@ button{cursor:pointer}
 <header class="band top">
   <div class="wrap">
     <h1 id="ttl">Графік відключень світла за адресою</h1>
-    <p>Київська область, дані ДТЕК Київські регіональні електромережі. Вкажіть населений пункт, вулицю й будинок, сайт сам знайде вашу чергу й запам'ятає адресу.</p>
-    <form class="pick" id="pick" autocomplete="off" onsubmit="return false">
-      <div class="fld"><label for="city">Населений пункт</label><input id="city" placeholder="Біла Церква" role="combobox" aria-controls="cityS" aria-expanded="false"><ul class="sugg" id="cityS" role="listbox" hidden></ul></div>
-      <div class="fld"><label for="street">Вулиця</label><input id="street" placeholder="Шевченка" role="combobox" aria-controls="streetS" aria-expanded="false" disabled><ul class="sugg" id="streetS" role="listbox" hidden></ul></div>
-      <div class="fld"><label for="house">Будинок</label><input id="house" placeholder="12" role="combobox" aria-controls="houseS" aria-expanded="false" inputmode="text" disabled><ul class="sugg" id="houseS" role="listbox" hidden></ul></div>
+    <p>Київ і Київська область, дані ДТЕК Київські електромережі та ДТЕК Київські регіональні електромережі. Вкажіть населений пункт, вулицю й будинок, сайт сам знайде вашу чергу й запам'ятає адресу.</p>
+    <form class="pick" id="pick" autocomplete="off">
+      <div class="fld"><label for="city">Населений пункт</label><input id="city" placeholder="Київ або Біла Церква" role="combobox" aria-autocomplete="list" aria-controls="cityS" aria-expanded="false"><ul class="sugg" id="cityS" role="listbox" aria-label="Населені пункти" hidden></ul></div>
+      <div class="fld"><label for="street">Вулиця</label><input id="street" placeholder="Шевченка" role="combobox" aria-autocomplete="list" aria-controls="streetS" aria-expanded="false" disabled><ul class="sugg" id="streetS" role="listbox" aria-label="Вулиці" hidden></ul></div>
+      <div class="fld"><label for="house">Будинок</label><input id="house" placeholder="12" role="combobox" aria-autocomplete="list" aria-controls="houseS" aria-expanded="false" inputmode="text" disabled><ul class="sugg" id="houseS" role="listbox" aria-label="Будинки" hidden></ul></div>
       <div class="fld"><label for="que">Черга</label><select id="que"><option value="">—</option></select></div>
     </form>
     <div class="found" id="found" aria-live="polite"></div>
@@ -96,11 +110,12 @@ button{cursor:pointer}
 .fig svg text{font-family:Manrope,system-ui,sans-serif}
 .days{display:flex;gap:8px;margin-bottom:14px;justify-content:center}
 .tab{min-height:44px;padding:8px 18px;border-radius:999px;border:2px solid var(--line);background:var(--card);font-weight:700}
-.tab[aria-selected=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.tab[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
 .tab:disabled{opacity:.45;cursor:default}
 .state{font-size:clamp(34px,5vw,52px)}
 .state.on{color:var(--sun2)}
-.state.off{color:var(--red)}
+.state.off{color:var(--red2)}.state.maybe{color:var(--sun2)}
+.fresh{margin:0 0 16px;font-weight:600}.fresh[hidden]{display:none}
 .count{font-size:clamp(44px,7vw,72px);font-weight:800;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;margin:10px 0 4px;white-space:nowrap}
 .sub{color:var(--mute);margin:0}
 .alert{margin-top:14px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--red) 14%,transparent);border:1px solid color-mix(in srgb,var(--red) 40%,transparent)}
@@ -122,17 +137,18 @@ button{cursor:pointer}
 <main class="band main">
   <div class="wrap">
     <section aria-label="Циферблат доби">
-      <div class="days" role="tablist">
-        <button class="tab" role="tab" id="d0" aria-selected="true">Сьогодні</button>
-        <button class="tab" role="tab" id="d1" aria-selected="false">Завтра</button>
+      <div class="days" role="group" aria-label="День графіка">
+        <button class="tab" type="button" id="d0" aria-pressed="true">Сьогодні</button>
+        <button class="tab" type="button" id="d1" aria-pressed="false" disabled>Завтра</button>
       </div>
       <div class="fig"><svg id="dial" role="img" aria-label="Графік доби по півгодинах"></svg></div>
     </section>
-    <section aria-live="polite" id="side">
-      <h2 class="state" id="state">Завантаження…</h2>
+    <section aria-label="Стан світла" id="side">
+      <div class="alert soft fresh" id="fresh" role="status" hidden></div>
+      <h2 class="state" id="state" aria-live="polite">Завантаження…</h2>
       <div class="count" id="count"></div>
       <p class="sub" id="next"></p>
-      <div id="alert"></div>
+      <div id="alert" aria-live="polite"></div>
       <ul class="ivl" id="ivl"></ul>
       <div class="total" id="total"></div>
     </section>
@@ -175,27 +191,45 @@ button{cursor:pointer}
 
 <style>
 .foot .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:20px 40px}
-.foot h3{font-size:19px;margin-bottom:6px}
+.foot h2{font-size:19px;margin-bottom:6px}
 .foot p{margin:0;color:var(--mute)}
 .foot a{color:inherit}
+.zbox{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;border:2px solid var(--sun);border-radius:16px;padding:16px 18px}
+.zbox h2{font-size:clamp(20px,3vw,26px)}.zbox p{margin:4px 0 0;color:var(--mute)}
+.zbox a{display:inline-flex;align-items:center;min-height:46px;padding:8px 20px;border-radius:999px;background:var(--sun);color:#14161c;font-weight:800;text-decoration:none}
 </style>
+<section class="band" aria-labelledby="zh">
+  <div class="wrap zbox">
+    <div>
+      <h2 id="zh">Чи вистачить заряду на вимкнення?</h2>
+      <p>Калькулятор павербанка, зарядної станції та акумулятора під графік вашої черги.</p>
+    </div>
+    <a href="/zaryad">Порахувати</a>
+  </div>
+</section>
+
 <footer class="band foot">
   <div class="wrap">
     <div>
-      <h3>Звідки дані</h3>
-      <p id="src">Графіки беремо з сайту ДТЕК Київські регіональні електромережі кожні 10 хвилин. Під час аварійних вимкнень графік не діє: стежте за <a href="https://www.dtek-krem.com.ua/ua/shutdowns">офіційним сайтом</a>.</p>
+      <h2>Звідки дані</h2>
+      <p id="src">Графіки беремо з сайтів ДТЕК кожні 10 хвилин. Це неофіційний сайт. Під час аварійних вимкнень графік не діє, стежте за офіційними сторінками: <a href="https://www.dtek-kem.com.ua/ua/shutdowns">Київ</a>, <a href="https://www.dtek-krem.com.ua/ua/shutdowns">Київська область</a>.</p>
     </div>
     <div>
-      <h3>На головний екран</h3>
+      <h2>На головний екран</h2>
       <p>iPhone: «Поділитися» → «На початковий екран». Android: меню браузера → «Додати на головний екран». Сайт відкриватиметься як застосунок.</p>
     </div>
     <div>
-      <h3>Інші області</h3>
-      <p>Поки працює Київська область. Київ, Одещина та Дніпропетровщина будуть наступними.</p>
+      <h2>Інші області</h2>
+      <p>Поки працюють Київ і Київська область. Одещина та Дніпропетровщина будуть наступними.</p>
+    </div>
+    <div>
+      <h2>Ваші дані</h2>
+      <p>Без реєстрації та реклами. <a href="/privacy">Що ми зберігаємо і навіщо</a>.</p>
     </div>
   </div>
 </footer>
 
-<script src="/app.min.js?v=2"></script>
+<noscript><p class="band">Для графіка потрібен JavaScript. Офіційні графіки: <a href="https://www.dtek-kem.com.ua/ua/shutdowns">Київ</a>, <a href="https://www.dtek-krem.com.ua/ua/shutdowns">область</a>.</p></noscript>
+<script src="/app.js" defer></script>
 </body>
 </html>
