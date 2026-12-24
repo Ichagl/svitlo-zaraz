@@ -2,7 +2,7 @@
 //   node --experimental-strip-types --test supabase/functions/send-push/run.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { run, classify, BACKOFF_MIN } from "./run.ts";
+import { run, classify, message, BACKOFF_MIN } from "./run.ts";
 
 // --- a tiny in-memory stand-in for the parts of supabase-js that run.ts uses ---
 function fakeDb(init: Record<string, any[]>) {
@@ -166,4 +166,15 @@ test("a retry claimed by a parallel call is skipped", async () => {
   const r = await run(db, wp, at(1));
   assert.equal(r.body.retried, 0);
   assert.equal(wp.calls.length, 2);                        // only the first run's two sends
+});
+
+test("emergency messages: new end time and what happens after the repair", () => {
+  const ev = (kind: string, info: any) => message({ kind, info, street: "вул. Шевченка", house: "12" }, "Дім")!;
+  const moved = ev("emergency_end", { end: "07:50 18.12.2026", old_end: "03:50 18.12.2026" });
+  assert.match(moved.title, /новий час/); assert.match(moved.body, /07:50 18\.12\.2026, раніше було 03:50/);
+  assert.doesNotMatch(ev("emergency_end", { end: "07:50 18.12.2026", old_end: null }).body, /раніше/);
+  const off = ev("restored", { sched: { state: 1, until: "07:00" } });
+  assert.match(off.body, /зараз вимкнення до 07:00/); assert.doesNotMatch(off.body, /має бути/);
+  assert.match(ev("restored", { sched: { state: 0 } }).body, /Світло вже має бути/);
+  assert.match(ev("restored", {}).body, /Світло вже має бути/);                // events queued before this change
 });
