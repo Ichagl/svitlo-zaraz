@@ -89,11 +89,22 @@ const hh = (h) => {
   LBL = ["є світло", "вимкнення", "можливе вимкнення"];
 // Графік беремо з сервера, а копію тримаємо в браузері: без інтернету показуємо її.
 let netErr = false,
-  cachedAt = 0;
+  cachedAt = 0,
+  scrapeState = null; // last run of the collector for this region: says when DTEK switched to emergency outages
+const SCRAPE_KEY = { "kyiv-region": "scrape", kyiv: "scrape:kyiv" };
+async function loadScrapeState(region) {
+  try {
+    const r = await api.get(`meta?key=eq.${encodeURIComponent(SCRAPE_KEY[region])}&select=value`);
+    if (region === R()) scrapeState = r[0]?.value || null;
+  } catch {
+    /* keep the last known state */
+  }
+}
 async function loadSched() {
   const region = R(),
     today = kyivNow().date,
     key = "svitlo-sched:" + region;
+  loadScrapeState(region).then(renderFresh);
   let rows;
   try {
     rows = await api.get(
@@ -638,7 +649,10 @@ function renderFresh() {
         minute: "2-digit",
       });
   let text = "";
-  if (at && netErr) text = `Немає зв'язку. Показуємо графік, збережений ${fmt(cachedAt)}. Він міг змінитися.`;
+  const em = scrapeState?.mode === "emergency" && Date.now() - Date.parse(scrapeState.finished || 0) < 30 * 60e3;
+  if (em)
+    text = `ДТЕК повідомляє, що за наказом Укренерго діють екстрені відключення і графіки зараз не діють.${at ? ` Нижче останній графік, який ми отримали ${fmt(at)}.` : ""}`;
+  else if (at && netErr) text = `Немає зв'язку. Показуємо графік, збережений ${fmt(cachedAt)}. Він міг змінитися.`;
   else if (at && Date.now() - at > STALE_MIN * 60e3)
     text = `Графік міг застаріти: востаннє ми перевіряли його ${fmt(at)}. Звірте з офіційним сайтом ДТЕК.`;
   $("fresh").hidden = !text;
