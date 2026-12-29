@@ -13,6 +13,9 @@ const SUPABASE_KEY = process.env.SUPABASE_KEY || "sb_publishable_ZvDQRMTeX1jpebq
 const TOKEN = process.env.INGEST_TOKEN;        // secret: lets this script write data
 const MAX_STREETS_PER_RUN = Number(process.env.MAX_STREETS || 6);
 const FAIL_AFTER_RUNS = Number(process.env.FAIL_AFTER_RUNS || 3); // failed runs in a row before the job is marked failed
+// after the site blocks us, leave it alone for a while instead of knocking every few minutes:
+// from the 2nd blocked run in a row wait 10, 20, 40, then 60 minutes between tries
+const BLOCK_PAUSE_MIN = [0, 0, 10, 20, 40, 60];
 
 if (!TOKEN || !SUPABASE_KEY) {
   console.error("INGEST_TOKEN and SUPABASE_KEY are required");
@@ -55,6 +58,24 @@ const PAGE_STATE_JS = `(() => {
   return {state: 'loading', status: nav ? nav.responseStatus : 0};
 })()`;
 
+// what the page shows instead of the schedule, so a block can be told apart from a changed site
+const DIAG_JS = `(() => {
+  const nav = performance.getEntriesByType('navigation')[0];
+  const text = (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').trim();
+  const incident = (document.documentElement.innerHTML.match(/incident[^0-9]{0,40}([0-9-]{6,})/i) || [])[1] || null;
+  return {
+    http: nav ? nav.responseStatus : 0, url: location.href, title: document.title.slice(0, 120),
+    text: text.slice(0, 300), incident,
+    incapsula: /_Incapsula_Resource|incapsula|imperva/i.test(document.documentElement.innerHTML),
+    has_discon: typeof DisconSchedule !== 'undefined',
+    frames: [...document.querySelectorAll('iframe')].map((f) => (f.getAttribute('src') || '').slice(0, 80)).slice(0, 3),
+  };
+})()`;
+
+async function diagnose(page) {
+  try { return await page.evaluate(DIAG_JS); } catch (e) { return { error: String(e.message || e).slice(0, 200) }; }
+}
+
 async function waitReady(page) {
   let deadline = Date.now() + 45_000;
   const hardStop = Date.now() + 5 * 60_000;
@@ -65,7 +86,9 @@ async function waitReady(page) {
     if (st?.state === "waiting") deadline = Date.now() + 45_000;
     if (st?.status >= 500) throw new Error(`site unavailable: HTTP ${st.status}`);
     if (Date.now() > deadline || Date.now() > hardStop) {
-      throw new Error(st?.state === "waiting" ? "stuck in waiting room" : "blocked by bot protection");
+      const err = new Error(st?.state === "waiting" ? "stuck in waiting room" : "blocked by bot protection");
+      err.diag = await diagnose(page);
+      throw err;
     }
     await sleep(500);
   }
@@ -145,6 +168,7 @@ async function openRegion(browser, region) {
     ctx.status.attempts = attempt;
     if (ctx.status.ok) return ctx;
     console.log(`::warning::${region.id}: спроба ${attempt} не вдалась: ${ctx.status.error}`);
+    if (ctx.status.diag) console.log(`${region.id} diag: ${short(ctx.status.diag, 800)}`);
     if (attempt < REGION_ATTEMPTS) {
       await ctx.page.close().catch(() => {});
       await sleep(15_000);
@@ -224,11 +248,34 @@ async function openRegionOnce(browser, region) {
     status.ok = true;
   } catch (e) {
     status.error = String(e.message || e);
+    if (e.diag) status.diag = e.diag;
   }
   return ctx;
 }
 
+const isBlock = (st) => st && !st.ok && /blocked|waiting room/.test(st.error || "");
+
+// minutes left to wait before this region may be tried again, or 0
+function pauseLeft(prev) {
+  if (!isBlock(prev)) return 0;
+  const pause = BLOCK_PAUSE_MIN[Math.min(prev.fail_streak || 1, BLOCK_PAUSE_MIN.length - 1)];
+  const since = (Date.now() - Date.parse(prev.finished || prev.started || 0)) / 60_000;
+  return since < pause ? Math.ceil(pause - since) : 0;
+}
+
 async function main() {
+  const prevs = {};
+  for (const region of REGIONS) {
+    try { prevs[region.id] = (await select(`meta?key=eq.${encodeURIComponent(region.metaKey)}&select=value`))[0]?.value || null; }
+    catch { prevs[region.id] = null; }
+  }
+  const active = REGIONS.filter((r) => {
+    const left = pauseLeft(prevs[r.id]);
+    if (left) console.log(`${r.id}: ДТЕК блокував ${prevs[r.id].fail_streak} раз(и) поспіль, пауза ще ${left} хв`);
+    return !left;
+  });
+  if (!active.length) return; // nothing to do this run: don't even open a browser
+
   const browser = await puppeteer.launch({
     headless: true,
     args: ["--no-sandbox", "--disable-blink-features=AutomationControlled"],
@@ -236,13 +283,14 @@ async function main() {
   });
   const ctxs = {};
   try {
-    for (const region of REGIONS) ctxs[region.id] = await openRegion(browser, region);
+    for (const region of active) ctxs[region.id] = await openRegion(browser, region);
 
     // 3. houses → queues for streets that visitors asked about
     const queue = await rpc("next_street_requests", { p_token: TOKEN, p_limit: MAX_STREETS_PER_RUN });
     for (const c of Object.values(ctxs)) c.status.streets_done = 0;
     for (const req of queue || []) {
       const ctx = ctxs[req.region];
+      if (!ctx && REGIONS.some((r) => r.id === req.region)) continue; // region paused: leave the request waiting
       try {
         if (!ctx?.lookup || ctx.blocked) throw new Error(ctx?.status.error || "unknown region " + req.region);
         const data = await ctx.lookup(req.city, req.street);
@@ -259,13 +307,12 @@ async function main() {
     process.exitCode = 1;
   } finally {
     await browser.close();
-    for (const region of REGIONS) {
+    for (const region of active) {
       const st = ctxs[region.id]?.status || { ok: false, region: region.id, error: "not started" };
       st.finished = new Date().toISOString();
       if (!st.ok) {
         // one bad run is normal for this site; fail the job (and send GitHub's email) only when it keeps failing
-        let prev = null;
-        try { prev = (await select(`meta?key=eq.${encodeURIComponent(region.metaKey)}&select=value`))[0]?.value; } catch { /* keep going */ }
+        const prev = prevs[region.id];
         st.fail_streak = (prev && !prev.ok ? prev.fail_streak || 1 : 0) + 1;
         const msg = `${region.id}: ${st.error || "unknown error"} (збій поспіль: ${st.fail_streak})`;
         if (region.id === "kyiv-region" && st.fail_streak >= FAIL_AFTER_RUNS) {
