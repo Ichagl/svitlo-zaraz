@@ -1,0 +1,15 @@
+name: Разова перевірка інших регіонів ДТЕК
+on:
+  push:
+    branches: [probe/dtek-regions]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cd scraper && npm install --no-audit --no-fund
+      - run: cp probe/probe.mjs scraper/ && cd scraper && node probe.mjs
