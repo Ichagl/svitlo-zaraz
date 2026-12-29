@@ -274,7 +274,8 @@ async function openRegionOnce(browser, region) {
   return ctx;
 }
 
-const isBlock = (st) => st && !st.ok && /blocked|waiting room/.test(st.error || "");
+// a run that took DTEK's emergency notice for a block (before this check existed) is not a block either
+const isBlock = (st) => st && !st.ok && /blocked|waiting room/.test(st.error || "") && !EMERGENCY_RE.test(st.diag?.text || "");
 
 // minutes left to wait before this region may be tried again, or 0
 function pauseLeft(prev) {
