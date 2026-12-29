@@ -189,6 +189,11 @@ async function openRegion(browser, region) {
     if (ctx.status.ok || ctx.status.mode === "emergency") return ctx; // a retry won't bring the schedule back
     console.log(`::warning::${region.id}: спроба ${attempt} не вдалась: ${ctx.status.error}`);
     if (ctx.status.diag) console.log(`${region.id} diag: ${short(ctx.status.diag, 800)}`);
+    // a flat refusal (HTTP 403) from the site's bot protection: knocking again right away only makes it worse
+    if (ctx.status.diag?.http === 403) {
+      console.log(`${region.id}: ДТЕК відмовив (HTTP 403), повторну спробу пропущено`);
+      return ctx;
+    }
     if (attempt < REGION_ATTEMPTS) {
       await ctx.page.close().catch(() => {});
       await sleep(15_000);
