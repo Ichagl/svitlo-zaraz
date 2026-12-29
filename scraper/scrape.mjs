@@ -76,7 +76,16 @@ async function diagnose(page) {
   try { return await page.evaluate(DIAG_JS); } catch (e) { return { error: String(e.message || e).slice(0, 200) }; }
 }
 
+// during emergency outages (ordered by Ukrenergo) DTEK takes the schedule widget off the page and shows a notice instead
+const EMERGENCY_RE = /екстрені відключення|графіки відключень при цьому не діють/i;
+const EMERGENCY_JS = `(() => {
+  if (document.readyState !== 'complete' || typeof DisconSchedule !== 'undefined') return null;
+  const text = (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').trim();
+  return text.slice(0, 600);
+})()`;
+
 async function waitReady(page) {
+  const start = Date.now();
   let deadline = Date.now() + 45_000;
   const hardStop = Date.now() + 5 * 60_000;
   for (;;) {
@@ -85,6 +94,17 @@ async function waitReady(page) {
     if (st?.state === "ready") return;
     if (st?.state === "waiting") deadline = Date.now() + 45_000;
     if (st?.status >= 500) throw new Error(`site unavailable: HTTP ${st.status}`);
+    if (st?.state === "loading" && Date.now() - start > 15_000) {
+      let text = null;
+      try { text = await page.evaluate(EMERGENCY_JS); } catch { /* page reloading */ }
+      if (text && EMERGENCY_RE.test(text)) {
+        const err = new Error("emergency outages: DTEK suspended schedules");
+        err.emergency = true;
+        err.notice = (text.match(/[^.!?]*(?:екстрені відключення|графіки відключень при цьому не діють)[^.!?]*[.!?]?/gi) || []).map((x) => x.trim()).join(" ").slice(0, 300);
+        err.diag = await diagnose(page);
+        throw err;
+      }
+    }
     if (Date.now() > deadline || Date.now() > hardStop) {
       const err = new Error(st?.state === "waiting" ? "stuck in waiting room" : "blocked by bot protection");
       err.diag = await diagnose(page);
@@ -166,7 +186,7 @@ async function openRegion(browser, region) {
   for (let attempt = 1; attempt <= REGION_ATTEMPTS; attempt++) {
     ctx = await openRegionOnce(browser, region);
     ctx.status.attempts = attempt;
-    if (ctx.status.ok) return ctx;
+    if (ctx.status.ok || ctx.status.mode === "emergency") return ctx; // a retry won't bring the schedule back
     console.log(`::warning::${region.id}: спроба ${attempt} не вдалась: ${ctx.status.error}`);
     if (ctx.status.diag) console.log(`${region.id} diag: ${short(ctx.status.diag, 800)}`);
     if (attempt < REGION_ATTEMPTS) {
@@ -249,11 +269,13 @@ async function openRegionOnce(browser, region) {
   } catch (e) {
     status.error = String(e.message || e);
     if (e.diag) status.diag = e.diag;
+    if (e.emergency) { status.mode = "emergency"; status.notice = e.notice; }
   }
   return ctx;
 }
 
-const isBlock = (st) => st && !st.ok && /blocked|waiting room/.test(st.error || "");
+// a run that took DTEK's emergency notice for a block (before this check existed) is not a block either
+const isBlock = (st) => st && !st.ok && /blocked|waiting room/.test(st.error || "") && !EMERGENCY_RE.test(st.diag?.text || "");
 
 // minutes left to wait before this region may be tried again, or 0
 function pauseLeft(prev) {
@@ -290,7 +312,7 @@ async function main() {
     for (const c of Object.values(ctxs)) c.status.streets_done = 0;
     for (const req of queue || []) {
       const ctx = ctxs[req.region];
-      if (!ctx && REGIONS.some((r) => r.id === req.region)) continue; // region paused: leave the request waiting
+      if ((!ctx || ctx.status.mode === "emergency") && REGIONS.some((r) => r.id === req.region)) continue; // region paused or in emergency mode: leave the request waiting
       try {
         if (!ctx?.lookup || ctx.blocked) throw new Error(ctx?.status.error || "unknown region " + req.region);
         const data = await ctx.lookup(req.city, req.street);
@@ -313,9 +335,11 @@ async function main() {
       if (!st.ok) {
         // one bad run is normal for this site; fail the job (and send GitHub's email) only when it keeps failing
         const prev = prevs[region.id];
-        st.fail_streak = (prev && !prev.ok ? prev.fail_streak || 1 : 0) + 1;
+        st.fail_streak = (prev && !prev.ok && prev.mode === st.mode ? prev.fail_streak || 1 : 0) + 1;
         const msg = `${region.id}: ${st.error || "unknown error"} (збій поспіль: ${st.fail_streak})`;
-        if (region.id === "kyiv-region" && st.fail_streak >= FAIL_AFTER_RUNS) {
+        if (st.mode === "emergency") {
+          console.log(`::notice::${region.id}: ДТЕК ввів екстрені відключення, графіки не діють`);
+        } else if (region.id === "kyiv-region" && st.fail_streak >= FAIL_AFTER_RUNS) {
           process.exitCode = 1;
           console.log(`::error::${msg}`);
         } else {
