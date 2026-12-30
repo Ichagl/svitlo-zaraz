@@ -97,7 +97,8 @@ async function loadScrapeState(region) {
     const r = await api.get(`meta?key=eq.${encodeURIComponent(SCRAPE_KEY[region])}&select=value`);
     if (region === R()) scrapeState = r[0]?.value || null;
   } catch {
-    /* keep the last known state */
+    // keep the last known state, but only for the same region
+    if (scrapeState && scrapeState.region !== region) scrapeState = null;
   }
 }
 async function loadSched() {
@@ -643,6 +644,7 @@ const STALE_MIN = 60;
 // збирач зараз не може відкрити сайт ДТЕК (захист від ботів), тож нового графіка в нас немає
 const collectorBlocked = () =>
   !!scrapeState &&
+  scrapeState.region === R() &&
   !scrapeState.ok &&
   scrapeState.mode !== "emergency" &&
   /blocked|waiting room/.test(scrapeState.error || "") &&
@@ -658,7 +660,7 @@ function renderFresh() {
         minute: "2-digit",
       });
   let text = "";
-  const em = scrapeState?.mode === "emergency" && Date.now() - Date.parse(scrapeState.finished || 0) < 30 * 60e3;
+  const em = scrapeState?.region === R() && scrapeState?.mode === "emergency" && Date.now() - Date.parse(scrapeState.finished || 0) < 30 * 60e3;
   if (em)
     text = `ДТЕК повідомляє, що за наказом Укренерго діють екстрені відключення і графіки зараз не діють.${at ? ` Нижче останній графік, який ми отримали ${fmt(at)}.` : ""}`;
   else if (collectorBlocked())
