@@ -97,14 +97,15 @@ async function loadScrapeState(region) {
     const r = await api.get(`meta?key=eq.${encodeURIComponent(SCRAPE_KEY[region])}&select=value`);
     if (region === R()) scrapeState = r[0]?.value || null;
   } catch {
-    /* keep the last known state */
+    // keep the last known state, but only for the same region
+    if (region === R() && scrapeState && scrapeState.region !== region) scrapeState = null;
   }
 }
 async function loadSched() {
   const region = R(),
     today = kyivNow().date,
     key = "svitlo-sched:" + region;
-  loadScrapeState(region).then(renderFresh);
+  loadScrapeState(region).then(renderSide);
   let rows;
   try {
     rows = await api.get(
@@ -626,18 +627,28 @@ function emptyState() {
     setState("Немає зв'язку");
     return setText("next", "Перевірте інтернет. Графік з'явиться сам, щойно зв'язок відновиться.");
   }
-  setState(any ? (st.gid ? "Графіка немає" : "Оберіть адресу") : "Дані ще збираються");
+  setState(any ? (st.gid ? "Графіка немає" : "Оберіть адресу") : collectorBlocked() ? "Графіка немає" : "Дані ще збираються");
   setText(
     "next",
     any
       ? st.gid
         ? "ДТЕК ще не опублікував графік на цей день."
         : "Вкажіть адресу вгорі або оберіть чергу вручну."
-      : "Збирач оновлює графіки кожні 10 хвилин. Спробуйте трохи згодом.",
+      : collectorBlocked()
+        ? "Не вдалося отримати графік із сайту ДТЕК. Дивіться графік на сайті ДТЕК."
+        : "Збирач оновлює графіки кожні 10 хвилин. Спробуйте трохи згодом.",
   );
 }
 // Попередження, що графік узято з копії або що збирач давно його не оновлював.
 const STALE_MIN = 60;
+// збирач зараз не може отримати графік із сайту ДТЕК (сайт відмовляє або на технічних роботах), тож нового графіка немає
+const collectorBlocked = () =>
+  !!scrapeState &&
+  scrapeState.region === R() &&
+  !scrapeState.ok &&
+  scrapeState.mode !== "emergency" &&
+  /blocked|waiting room/.test(scrapeState.error || "") &&
+  Date.now() - Date.parse(scrapeState.finished || 0) < 3 * 3600e3;
 function renderFresh() {
   const at = meta ? Date.parse(meta.updated_at) : 0,
     fmt = (t) =>
@@ -649,9 +660,11 @@ function renderFresh() {
         minute: "2-digit",
       });
   let text = "";
-  const em = scrapeState?.mode === "emergency" && Date.now() - Date.parse(scrapeState.finished || 0) < 30 * 60e3;
+  const em = scrapeState?.region === R() && scrapeState?.mode === "emergency" && Date.now() - Date.parse(scrapeState.finished || 0) < 30 * 60e3;
   if (em)
     text = `ДТЕК повідомляє, що за наказом Укренерго діють екстрені відключення і графіки зараз не діють.${at ? ` Нижче останній графік, який ми отримали ${fmt(at)}.` : ""}`;
+  else if (collectorBlocked())
+    text = `Не вдалося отримати графік із сайту ДТЕК (остання спроба ${fmt(Date.parse(scrapeState.finished))}). ${at ? `Нижче графік станом на ${fmt(at)}, він міг змінитися.` : "Графіка на сьогодні в нас немає."} Актуальний графік дивіться на сайті ДТЕК.`;
   else if (at && netErr) text = `Немає зв'язку. Показуємо графік, збережений ${fmt(cachedAt)}. Він міг змінитися.`;
   else if (at && Date.now() - at > STALE_MIN * 60e3)
     text = `Графік міг застаріти: востаннє ми перевіряли його ${fmt(at)}. Звірте з офіційним сайтом ДТЕК.`;
