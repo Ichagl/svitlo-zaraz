@@ -44,6 +44,12 @@ test("a failed request for the same region keeps its last known status", async (
   assert.equal(s.blocked(), true);
 });
 
+test("a late failure for the previous region keeps the new region's status", async () => {
+  const s = setup("kyiv", { state: { ...blockedRegion, region: "kyiv" }, fail: true });
+  await s.load("kyiv-region"); // the request for the region shown before fails after the switch
+  assert.equal(s.blocked(), true);
+});
+
 test("emergency mode and old runs do not count as a block", () => {
   assert.equal(setup("kyiv-region", { state: { ...blockedRegion, mode: "emergency" } }).blocked(), false);
   assert.equal(setup("kyiv-region", { state: { ...blockedRegion, finished: new Date(Date.now() - 4 * 3600e3).toISOString() } }).blocked(), false);

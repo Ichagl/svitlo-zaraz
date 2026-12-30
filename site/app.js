@@ -98,7 +98,7 @@ async function loadScrapeState(region) {
     if (region === R()) scrapeState = r[0]?.value || null;
   } catch {
     // keep the last known state, but only for the same region
-    if (scrapeState && scrapeState.region !== region) scrapeState = null;
+    if (region === R() && scrapeState && scrapeState.region !== region) scrapeState = null;
   }
 }
 async function loadSched() {
